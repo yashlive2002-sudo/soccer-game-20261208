@@ -2,3 +2,4 @@ out/
 .shots-tmp/
 *.tar.gz
 node_modules/
+out2/
