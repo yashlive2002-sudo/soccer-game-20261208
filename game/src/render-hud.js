@@ -7,6 +7,7 @@ import { CLUBS, PLAYER_COUNT, surname } from './clubs.js';
 import { STADIUMS, WEATHERS } from './stadiums.js';
 import { CALL_COUNT } from './commentary.js';
 import { chainObjective } from './chain.js';
+import { crowdMood } from './crowd.js';
 import { attackGoalX, passOptions, shotChance } from './tactics.js';
 
 export const MODES = ['Full Match', 'Penalty Shootout', 'Practice'];
@@ -146,7 +147,7 @@ export function drawPlayerCard(ctx, p, world) {
 }
 
 /** Top right: what to do next, and where we are playing. */
-export function drawObjective(ctx, world, team) {
+export function drawObjective(ctx, world, team, crowd) {
   panel(ctx, 954, 6, 318, 66);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
@@ -159,7 +160,76 @@ export function drawObjective(ctx, world, team) {
   wrap(ctx, text, 1004, 20, 260, 15);
   ctx.fillStyle = '#c9c2b0';
   ctx.font = '11px Verdana, sans-serif';
-  ctx.fillText(`${world.stadium.name} · ${world.stadium.time} · ${world.weather.name}`, 966, 60);
+  ctx.fillText(`${world.stadium.name} · ${world.weather.name}`, 966, 60);
+  if (crowd) {
+    const level = crowd.cheer > 0 ? 1 : crowd.groan > 0 ? 0.35 : crowd.excite;
+    ctx.textAlign = 'right';
+    ctx.fillStyle = level > 0.6 ? '#ffd23f' : '#c9c2b0';
+    ctx.font = 'bold 10px Verdana, sans-serif';
+    ctx.fillText(`CROWD ${world.stadium.capacity.toLocaleString('en-US')} · ${crowdMood(crowd)}`, 1262, 60);
+    for (let i = 0; i < 8; i += 1) {
+      ctx.fillStyle = i / 8 < level ? (i > 5 ? '#ff7a3d' : '#ffd23f') : 'rgba(255,255,255,0.15)';
+      ctx.fillRect(1180 + i * 10, 44, 8, 6);
+    }
+  }
+}
+
+/** The radar: the whole pitch in miniature, every player, the ball and the camera's view. */
+export function drawRadar(ctx, world, cam) {
+  const k = 2.15;
+  const w = PITCH.length * k;
+  const h = PITCH.width * k;
+  const x0 = SCREEN.width - w - 14;
+  const y0 = BAND_Y - h - 12;
+  ctx.fillStyle = 'rgba(10,30,14,0.78)';
+  ctx.fillRect(x0 - 4, y0 - 4, w + 8, h + 8);
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x0, y0, w, h);
+  ctx.beginPath(); ctx.moveTo(x0 + w / 2, y0); ctx.lineTo(x0 + w / 2, y0 + h); ctx.stroke();
+  ctx.strokeRect(x0, y0 + (h - PITCH.boxWidth * k) / 2, PITCH.boxDepth * k, PITCH.boxWidth * k);
+  ctx.strokeRect(x0 + w - PITCH.boxDepth * k, y0 + (h - PITCH.boxWidth * k) / 2, PITCH.boxDepth * k, PITCH.boxWidth * k);
+  const vx = Math.max(0, -cam.ox / cam.scale);
+  const vy = Math.max(0, -cam.oy / cam.scale);
+  ctx.strokeStyle = 'rgba(255,227,77,0.7)';
+  ctx.strokeRect(x0 + vx * k, y0 + vy * k, Math.min(PITCH.length - vx, SCREEN.width / cam.scale) * k, Math.min(PITCH.width - vy, BAND_Y / cam.scale) * k);
+  for (const team of world.teams) {
+    for (const p of team.players) {
+      ctx.fillStyle = p.slot === 0 ? team.keeperKit.shirt : team.club.shirt;
+      ctx.strokeStyle = team.club.trim;
+      ctx.beginPath(); ctx.arc(x0 + p.x * k, y0 + p.y * k, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(x0 + world.ball.x * k, y0 + world.ball.y * k, 2.6, 0, Math.PI * 2); ctx.fill();
+  ctx.font = 'bold 9px Verdana, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#c9c2b0';
+  ctx.fillText('RADAR', x0, y0 - 9);
+}
+
+/** The defender closing down the ball carrier, marked PRESS with the gap in metres. */
+export function drawPressTag(ctx, cam, world) {
+  const carrier = world.ball.owner;
+  if (!carrier) return;
+  const opponents = world.teams[1 - carrier.team.index].players;
+  let near = null;
+  let d = Infinity;
+  for (const o of opponents) {
+    const dd = Math.hypot(o.x - carrier.x, o.y - carrier.y);
+    if (o.slot !== 0 && dd < d) { d = dd; near = o; }
+  }
+  if (!near || d > 9) return;
+  const a = toScreen(cam, near.x, near.y);
+  const b = toScreen(cam, carrier.x, carrier.y);
+  ctx.strokeStyle = 'rgba(255,90,70,0.85)';
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([3, 4]);
+  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  ctx.setLineDash([]);
+  const ux = (a.x - b.x) / (Math.hypot(a.x - b.x, a.y - b.y) || 1);
+  const uy = (a.y - b.y) / (Math.hypot(a.x - b.x, a.y - b.y) || 1);
+  tag(ctx, a.x + ux * 52, a.y + uy * 40 + (uy >= 0 ? 8 : -8), `PRESS ${d.toFixed(1)}m`, '#ff7a6b', `${surname(near.name)} · ${Math.round(near.stamina)}% legs`);
 }
 
 function wrap(ctx, text, x, y, width, lineH) {
@@ -204,8 +274,15 @@ export function drawReads(ctx, cam, world, carrier, aim) {
   const opponents = world.teams[1 - team.index].players;
   const chance = Math.round(shotChance(team, opponents, carrier.x, carrier.y, team.chain) * 100);
   const goal = toScreen(cam, attackGoalX(team), PITCH.width / 2);
-  const gx = goal.x - team.dir * 46;
-  tag(ctx, gx, goal.y - 52, `SHOT ${chance}%`, readColor(chance + 25), team.chain > 0 ? `+${team.chain} link${team.chain > 1 ? 's' : ''}` : 'no chain');
+  const gdx = goal.x - from.x;
+  const gdy = goal.y - from.y;
+  const gd = Math.hypot(gdx, gdy) || 1;
+  const sx = Math.max(70, Math.min(SCREEN.width - 70, from.x + (gdx / gd) * 90));
+  const sy = Math.max(110, Math.min(BAND_Y - 60, from.y + (gdy / gd) * 90 - 26));
+  ctx.strokeStyle = readColor(chance + 25);
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(from.x + (gdx / gd) * 22, from.y + (gdy / gd) * 22); ctx.lineTo(from.x + (gdx / gd) * 60, from.y + (gdy / gd) * 60); ctx.stroke();
+  tag(ctx, sx, sy, `SHOT ${chance}%`, readColor(chance + 25), team.chain > 0 ? `+${team.chain} link${team.chain > 1 ? 's' : ''}` : 'no chain');
   if (aim) {
     const a = toScreen(cam, aim.x, aim.y);
     ctx.strokeStyle = '#ffe34d';

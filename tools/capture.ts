@@ -77,6 +77,53 @@ function connect(url: string) {
   return { ready, send, close: () => ws.close() };
 }
 
+/**
+ * --play: a smoke test of the real game in the browser. Opens the title, presses Enter to kick
+ * off, then runs, sprints, passes, charges and releases a shot and tackles with real key and
+ * mouse events, saving a frame after each step to .shots-tmp/ and printing any page error.
+ */
+async function playthrough(cdp: ReturnType<typeof connect>) {
+  const key = async (type: string, code: string, k: string) => cdp.send('Input.dispatchKeyEvent', { type, code, key: k, windowsVirtualKeyCode: k === 'Enter' ? 13 : k === ' ' ? 32 : k.toUpperCase().charCodeAt(0) });
+  const tap = async (code: string, k: string) => { await key('keyDown', code, k); await sleep(60); await key('keyUp', code, k); };
+  const click = async (x: number, y: number, button = 'left') => {
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button, clickCount: 1 });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button, clickCount: 1 });
+  };
+  const snap = async (name: string) => {
+    const r = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 70 });
+    writeFileSync(join(root, '.shots-tmp', name), Buffer.from(r.data, 'base64'));
+    const s = await cdp.send('Runtime.evaluate', { expression: 'document.getElementById("status").textContent' });
+    console.log(`${name}: status "${s.result.value}"`);
+  };
+  await cdp.send('Page.navigate', { url: `http://127.0.0.1:${gamePort}/index.html` });
+  await sleep(2500);
+  await snap('play-0-title.jpg');
+  await tap('Enter', 'Enter');
+  await sleep(2500);
+  await snap('play-1-kickoff.jpg');
+  await click(760, 380);
+  await key('keyDown', 'KeyD', 'd');
+  await key('keyDown', 'ShiftLeft', 'Shift');
+  await sleep(1500);
+  await key('keyUp', 'ShiftLeft', 'Shift');
+  await click(900, 300);
+  await sleep(800);
+  await key('keyDown', 'Space', ' ');
+  await sleep(500);
+  await key('keyUp', 'Space', ' ');
+  await sleep(1200);
+  await key('keyUp', 'KeyD', 'd');
+  await snap('play-2-running.jpg');
+  await tap('KeyQ', 'q');
+  await tap('Tab', 'Tab');
+  await sleep(4000);
+  await snap('play-3-later.jpg');
+  await tap('KeyP', 'p');
+  await sleep(300);
+  await snap('play-4-paused.jpg');
+}
+
 try {
   const cdp = connect(await pageSocket());
   await cdp.ready;
@@ -84,6 +131,10 @@ try {
   await cdp.send('Page.enable');
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
   mkdirSync(outDir, { recursive: true });
+  if (args.includes('--play')) {
+    await playthrough(cdp);
+    shots.length = 0;
+  }
   for (const shot of shots) {
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${gamePort}/index.html${shot.query}` });
     let ok = false;

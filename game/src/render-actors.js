@@ -12,7 +12,7 @@ export function drawPlayers(ctx, cam, world, controlled, time) {
 
 function drawPlayer(ctx, cam, p, isControlled, hasBall, time, s) {
   const c = toScreen(cam, p.x, p.y);
-  const r = Math.max(8, s * 1.2);
+  const r = Math.max(8, s * 0.95);
   const kit = p.slot === 0 ? p.team.keeperKit : p.team.club;
   ctx.fillStyle = 'rgba(0,0,0,0.28)';
   ctx.beginPath(); ctx.ellipse(c.x + r * 0.35, c.y + r * 0.55, r * 1.05, r * 0.6, 0, 0, Math.PI * 2); ctx.fill();
@@ -67,7 +67,7 @@ export function drawCarrierChain(ctx, cam, world) {
   if (!owner) return;
   const links = owner.team.chain;
   const c = toScreen(cam, owner.x, owner.y);
-  const r = Math.max(8, cam.scale * 1.2);
+  const r = Math.max(8, cam.scale * 0.95);
   const w = CHAIN.max * 9;
   const x0 = c.x - w / 2 + 4.5;
   const y = c.y - r * 2.6;
@@ -87,7 +87,7 @@ export function drawBall(ctx, cam, world, time) {
   const s = cam.scale;
   const ground = toScreen(cam, ball.x, ball.y);
   const air = toScreen(cam, ball.x, ball.y, ball.z);
-  const r = Math.max(4.5, s * 0.52) * (1 + ball.z * 0.07);
+  const r = Math.max(4.5, s * 0.46) * (1 + ball.z * 0.07);
   const strike = ball.shot && ball.shot.strike;
   if (ball.trail.length > 1) {
     for (let i = 1; i < ball.trail.length; i += 1) {

@@ -7,12 +7,12 @@ import { STADIUMS, WEATHERS } from './stadiums.js';
 import { createInput } from './input.js';
 import { createAudio } from './audio.js';
 import { createRandom } from './random.js';
-import { toWorld } from './camera.js';
+import { toWorld, createMatchCamera, followBall } from './camera.js';
 import { createMatch, stepMatch } from './match.js';
-import { createCrowd, matchStandAreas, updateCrowd } from './crowd.js';
+import { createCrowd, updateCrowd } from './crowd.js';
 import { createEffects, updateEffects } from './effects.js';
 import { createShow, narrate, ageShow } from './narrator.js';
-import { drawMatchScene, excitement, MATCH_CAMERA } from './scene.js';
+import { drawMatchScene, excitement } from './scene.js';
 import { drawTitle, drawPause, MENU_ROWS } from './render-screens.js';
 import { MODES, drawBand } from './render-hud.js';
 import { createShootout, stepShootout, drawShootout, SHOOTOUT_CAMERA } from './penalties.js';
@@ -51,7 +51,8 @@ function newScene(opts) {
   const world = createMatch(opts);
   return {
     world,
-    crowd: createCrowd(world.stadium, CLUBS[opts.home], CLUBS[opts.away], matchStandAreas(), opts.seed),
+    crowd: createCrowd(world.stadium, CLUBS[opts.home], CLUBS[opts.away], opts.seed),
+    cam: createMatchCamera(),
     fx: createEffects(createRandom(opts.seed + 3)),
     show: createShow(),
     time: 0,
@@ -116,6 +117,7 @@ function tickScene(scene, matchInput) {
   stepMatch(world, STEP, matchInput);
   narrate(world, show, crowd, app.screen === 'match' ? audio : null, fx);
   updateCrowd(crowd, STEP, excitement(world), fx.rng);
+  followBall(scene.cam, world, STEP);
   updateEffects(fx, STEP, world.weather);
   ageShow(show, STEP);
   scene.time += STEP;
@@ -132,7 +134,7 @@ function updateMatch(steps) {
     if (input.pressed('Enter')) startGame();
     else if (input.pressed('Escape')) { app.screen = 'title'; newDemo(); }
   }
-  const matchInput = input.matchInput((sx, sy) => toWorld(MATCH_CAMERA, sx, sy));
+  const matchInput = input.matchInput((sx, sy) => toWorld(scene.cam, sx, sy));
   for (let i = 0; i < steps; i += 1) {
     tickScene(scene, matchInput);
     matchInput.passPressed = false;
@@ -218,7 +220,7 @@ function render() {
     return;
   }
   const team = scene.world.teams[0];
-  const aim = toWorld(MATCH_CAMERA, input.mouse.x, input.mouse.y);
+  const aim = toWorld(scene.cam, input.mouse.x, input.mouse.y);
   drawMatchScene(ctx, { ...scene, featured: team.controlled, aim, charge: input.charge(), hint: HINT });
   if (app.paused) drawPause(ctx);
 }

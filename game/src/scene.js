@@ -1,16 +1,13 @@
 // Draws one frame of a match: stands and crowd, pitch, players, ball, goals, light and
 // weather, then the HUD and any card on top. Used by play, the title's demo match and the
 // screenshot scenes alike.
-import { MATCH_VIEW, PITCH } from './config.js';
-import { createCamera } from './camera.js';
+import { PITCH, SCREEN } from './config.js';
 import { drawCrowd } from './crowd.js';
 import { drawPitch, drawGoal, drawStandsBase, drawLighting } from './render-pitch.js';
 import { drawPlayers, drawBall, drawCarrierChain } from './render-actors.js';
 import { drawWeather, drawConfetti } from './effects.js';
-import { drawScoreboard, drawPlayerCard, drawObjective, drawReads, drawTicker, drawChainPop, drawBand, drawPower } from './render-hud.js';
+import { drawScoreboard, drawPlayerCard, drawObjective, drawReads, drawTicker, drawChainPop, drawBand, drawPower, drawRadar, drawPressTag } from './render-hud.js';
 import { drawGoalBanner, drawReport } from './render-screens.js';
-
-export const MATCH_CAMERA = createCamera(MATCH_VIEW.scale, MATCH_VIEW.ox, MATCH_VIEW.oy);
 
 /** How close the ball is to either goal, 0..1: the crowd's mood. */
 export function excitement(world) {
@@ -25,11 +22,11 @@ export function excitement(world) {
  */
 export function drawMatchScene(ctx, view) {
   const { world, crowd, show, fx, time } = view;
-  const cam = MATCH_CAMERA;
+  const cam = view.cam;
   ctx.save();
   if (fx.shake > 0) ctx.translate(fx.rng.wobble() * fx.shake, fx.rng.wobble() * fx.shake);
   drawStandsBase(ctx, world.stadium);
-  drawCrowd(ctx, crowd);
+  drawCrowd(ctx, crowd, cam, SCREEN.width, SCREEN.height);
   drawPitch(ctx, cam, world.stadium);
   drawPlayers(ctx, cam, world, view.featured, time);
   drawCarrierChain(ctx, cam, world);
@@ -37,6 +34,7 @@ export function drawMatchScene(ctx, view) {
   drawGoal(ctx, cam, 0);
   drawGoal(ctx, cam, 1);
   if (view.hud !== false && view.featured && world.phase !== 'goal') drawReads(ctx, cam, world, view.featured, view.aim);
+  if (view.hud !== false && world.phase === 'play') drawPressTag(ctx, cam, world);
   drawLighting(ctx, world.stadium);
   drawWeather(ctx, fx, world.weather);
   drawConfetti(ctx, fx);
@@ -44,7 +42,8 @@ export function drawMatchScene(ctx, view) {
   if (view.hud === false) return;
   drawScoreboard(ctx, world);
   drawPlayerCard(ctx, view.featured, world);
-  drawObjective(ctx, world, view.featured ? view.featured.team : world.teams[0]);
+  drawObjective(ctx, world, view.featured ? view.featured.team : world.teams[0], crowd);
+  drawRadar(ctx, world, cam);
   drawPower(ctx, cam, view.featured, view.charge || 0);
   drawChainPop(ctx, show);
   drawTicker(ctx, show);

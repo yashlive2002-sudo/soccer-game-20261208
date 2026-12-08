@@ -18,8 +18,8 @@ export const PITCH = {
   circle: 8,
 };
 
-/** Where the whole pitch sits on screen during a match (pixels per metre and the top-left corner). */
-export const MATCH_VIEW = { scale: 10, ox: 160, oy: 80 };
+/** The broadcast camera: pixels per metre, and the screen point it centres on the action. */
+export const MATCH_VIEW = { scale: 15, anchorX: 640, anchorY: 380 };
 
 /** The strip at the bottom of the screen that lists what the game holds. */
 export const BAND_Y = 686;
